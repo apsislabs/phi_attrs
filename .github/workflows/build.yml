@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ["3.2", "3.3", "3.4"]
-        appraisal: [rails_7.0, rails_7.1, rails_7.2, rails_8.0, rails_8.1]
+        ruby: ["3.3", "3.4", "4.0", "4.1"]
+        appraisal: [rails_8.0, rails_8.1]
     env:
       BUNDLE_GEMFILE: gemfiles/${{ matrix.appraisal }}.gemfile
     steps:

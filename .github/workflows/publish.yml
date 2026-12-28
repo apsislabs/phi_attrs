@@ -6,34 +6,32 @@ on:
     tags:
       - "v*"
 
-permissions:
-  contents: write
-
 jobs:
   publish:
     name: Release ${{ github.ref_name }}
     runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
-        with:
-          bundler-cache: true
+
+      - name: Install dependencies
+        run: bundle install
 
       - name: Build gem
         run: bundle exec rake build
 
       - name: Configure RubyGems credentials
-        run: |
-          mkdir -p ~/.gem
-          cat > ~/.gem/credentials <<EOF
-          ---
-          :rubygems_api_key: ${{ secrets.RUBYGEMS_AUTH_TOKEN }}
-          EOF
-          chmod 0600 ~/.gem/credentials
+        uses: rubygems/configure-rubygems-credentials@v2.2.0
 
       - name: Publish gem
         run: gem push pkg/*.gem

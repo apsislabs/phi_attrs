@@ -539,6 +539,14 @@ module PhiAttrs
       super
     end
 
+    def attribute_missing(match, ...)
+      target = match.respond_to?(:proxy_target) ? match.proxy_target : match.target
+      return super unless target.to_s == "attribute"
+      return super unless __phi_wrapped_methods.include?(match.attr_name)
+
+      with_phi_read_access(match.attr_name) { super }
+    end
+
     protected
 
     # Adds a disallow phi flag to instance internal stack.
@@ -675,24 +683,15 @@ module PhiAttrs
     #
     def phi_wrap_method!(method_name)
       # Another thread may have wrapped this method while we waited for the lock.
-      return if self.class.__phi_methods_wrapped.include? method_name
+      return if self.class.__phi_methods_wrapped.include?(method_name)
+      return if !self.class.method_defined?(method_name) && attribute_names.include?(method_name)
 
       wrapped_method = :"__#{method_name}_phi_wrapped"
       unwrapped_method = :"__#{method_name}_phi_unwrapped"
 
       unless self.class.method_defined?(wrapped_method)
         self.class.send(:define_method, wrapped_method) do |*args, **kwargs, &block|
-          uuid = self.class.__uuid_string(@__phi_access_stack)
-          PhiAttrs::Logger.tagged(*phi_log_keys, uuid) do
-            unless phi_allowed?
-              raise PhiAttrs::Exceptions::PhiAccessException, "Attempted PHI access for #{self.class.name} #{@__phi_user_id}"
-            end
-
-            unless all_phi_context_logged?
-              PhiAttrs::Logger.info("#{self.class.name} access by [#{all_phi_allowed_by}]. Triggered by method: #{method_name}")
-              set_all_phi_context_logged
-            end
-
+          with_phi_read_access(method_name) do
             send(unwrapped_method, *args, **kwargs, &block)
           end
         end
@@ -703,6 +702,22 @@ module PhiAttrs
       self.class.send(:alias_method, method_name, wrapped_method)
 
       self.class.__phi_methods_wrapped << method_name
+    end
+
+    def with_phi_read_access(method_name)
+      uuid = self.class.__uuid_string(@__phi_access_stack)
+      PhiAttrs::Logger.tagged(*phi_log_keys, uuid) do
+        unless phi_allowed?
+          raise PhiAttrs::Exceptions::PhiAccessException, "Attempted PHI access for #{self.class.name} #{@__phi_user_id}"
+        end
+
+        unless all_phi_context_logged?
+          PhiAttrs::Logger.info("#{self.class.name} access by [#{all_phi_allowed_by}]. Triggered by method: #{method_name}")
+          set_all_phi_context_logged
+        end
+
+        yield
+      end
     end
 
     # Core logic for wrapping methods in PHI access extensions. Almost
